@@ -141,3 +141,7 @@ Move the existing state so the current key is kept instead of being rotated:
 terraform state mv 'restapi_object.api_key' 'restapi_object.api_key["<name>"]'
 terraform state mv 'time_rotating.key'      'time_rotating.key["<name>"]'
 ```
+
+## License
+
+[MIT](LICENSE)
