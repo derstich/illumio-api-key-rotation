@@ -13,14 +13,17 @@ variable "console_url" {
 }
 
 variable "api_username" {
-  description = "auth_username des Keys, mit dem Terraform arbeitet (Owner-Rolle)"
+  description = "auth_username des Keys, mit dem Terraform arbeitet (Owner-Rolle). Wird ignoriert, sobald credentials_file existiert."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "api_secret" {
-  type      = string
-  sensitive = true
+  description = "Secret zu api_username. Wird ignoriert, sobald credentials_file existiert."
+  type        = string
+  sensitive   = true
+  default     = null
 }
 
 variable "service_account_name" {
@@ -42,8 +45,8 @@ variable "rotation_days" {
 
 provider "restapi" {
   uri                  = var.console_url
-  username             = var.api_username
-  password             = var.api_secret
+  username             = local.api_username
+  password             = local.api_secret
   write_returns_object = true
   headers              = { "Content-Type" = "application/json", "Accept" = "application/json" }
 }
@@ -83,6 +86,10 @@ resource "restapi_object" "api_key" {
 
   # Keys sind unveränderlich; Serverfelder (state, last_login_on …) nicht als Drift werten
   ignore_all_server_changes = true
+
+  # Bei Selbst-Rotation wird der alte eigene Key so erst ganz zum Schluss gelöscht,
+  # nachdem dieser Key bereits erneuert ist (siehe self.tf).
+  depends_on = [restapi_object.own_key]
 
   lifecycle {
     create_before_destroy = true

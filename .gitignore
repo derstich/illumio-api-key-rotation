@@ -13,3 +13,6 @@ crash.*.log
 !*.tfvars.example
 .env
 env.sh
+
+# Selbst-Rotation: aktueller eigener Key
+.credentials/
