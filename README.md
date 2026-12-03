@@ -50,12 +50,13 @@ service_accounts = {
 |---|---|---|
 | `expires_in_seconds` | `7776000` (90 days) | yes |
 | `rotation_days` | `80` | yes |
+| `write_credentials_file` | `false` (global: `write_credential_files`) | yes |
 
 `rotation_days` must be shorter than the key lifetime, and `expires_in_seconds` must not exceed
 `max_expiration_in_seconds` from `GET /api/public/v3/settings/api_keys`.
 
 ```bash
-export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx   # key of the Terraform service account
+export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx   # start credentials, see below
 export TF_VAR_api_secret=<secret>
 
 terraform init
@@ -65,7 +66,69 @@ terraform output keys                                    # key_id, auth_username
 terraform output -json secrets | jq -r '.["<name>"]'     # secret of one account
 ```
 
-Adding an account to `service_accounts` creates a key for it; removing it deletes its Terraform-managed key.
+Adding an account to `service_accounts` creates a key for it; removing it deletes its Terraform-managed key
+(and its credentials file, if enabled).
+
+## Credentials: what goes in, what comes out
+
+### Start credentials (how Terraform authenticates)
+
+Terraform needs an API key of its **own** service account (Global Organization Owner). Create one in the
+Illumio Console (*Access → Service Accounts → Add/API key*) and pass it in **one** of these ways:
+
+| Option | How | Note |
+|---|---|---|
+| Environment variables (recommended) | `export TF_VAR_api_username=api_...` and `export TF_VAR_api_secret=...` | Nothing is written to disk. |
+| `terraform.tfvars` | `api_username = "api_..."` and `api_secret = "..."` | File is excluded via `.gitignore`; keep it `chmod 600`. |
+| CI/CD secret | Map the secret store entries to `TF_VAR_api_username` / `TF_VAR_api_secret` | |
+
+`api_username` is the key's `auth_username` (`api_` + key id), `api_secret` its secret. Terraform sends
+them as HTTP Basic credentials to `https://<subdomain>.illumio.ai/api/public/v3/...`.
+Terraform does **not** store the start credentials anywhere.
+
+**Order of precedence:** if a file `credentials_dir/terraform-sa-*.json` exists (created by
+[self-rotation](#self-rotation-terraforms-own-key)), Terraform authenticates with the newest one and ignores
+`api_username` / `api_secret`. Without self-rotation the start credentials are used on every run and must be
+renewed by you before they expire.
+
+### Rotated keys (output)
+
+| What | Where |
+|---|---|
+| `auth_username`, `key_id`, `next_rotation` per service account | `terraform output keys` |
+| Secret per service account | `terraform output -json secrets` |
+| Both, as a file per service account (optional) | `.credentials/service-accounts/<name>.json` |
+| Terraform's own rotated key (self-rotation) | `.credentials/terraform-sa-<created_at>-<key_id>.json` |
+| Everything above, in plain text | `terraform.tfstate` |
+
+With `write_credential_files = true` (or `write_credentials_file = true` per account) Terraform writes
+
+```json
+{
+  "service_account": "<name>",
+  "service_account_id": "<uuid>",
+  "key_id": "<key-id>",
+  "auth_username": "api_<key-id>",
+  "secret": "<secret>",
+  "created_at": "2026-01-01T00:00:00.000Z",
+  "expires_at": "2026-04-01T00:00:00Z"
+}
+```
+
+to `credential_files_dir/<name>.json` (default `.credentials/service-accounts`, file mode 0600, directory 0700).
+The file is replaced atomically after the new key has been created and **before** the old key is deleted,
+so other tools can always read a valid key from it. If a rotation fails, the file keeps the old, still
+valid key. Writing the files needs a POSIX shell (macOS, Linux, WSL).
+
+Example for PowerShell:
+
+```powershell
+$c    = Get-Content .credentials/service-accounts/<name>.json | ConvertFrom-Json
+$cred = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("$($c.auth_username):$($c.secret)"))
+Invoke-RestMethod -Uri "https://<pce-host>/api/v2/orgs/<org_id>/labels?max_results=1" -Headers @{ Authorization = "Basic $cred" }
+```
+
+> The PCE may accept a deleted key for a short while after a rotation until the change has propagated.
 
 Force a rotation of one account right away:
 

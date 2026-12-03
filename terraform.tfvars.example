@@ -1,9 +1,14 @@
 # Copy to terraform.tfvars and adjust. terraform.tfvars is excluded via .gitignore.
-# Better set credentials as environment variables (see README):
-#   export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx
-#   export TF_VAR_api_secret=<secret>
 
 console_url = "https://<subdomain>.illumio.ai"
+
+# Start credentials: API key of Terraform's own service account (Global Organization Owner).
+# Recommended: set them as environment variables instead of writing them here:
+#   export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx
+#   export TF_VAR_api_secret=<secret>
+# Ignored as soon as self-rotation has written a key to credentials_dir (see README).
+# api_username = "api_xxxxxxxxxxxxxxxxx"
+# api_secret   = "<secret>"
 
 # Service accounts whose keys are rotated, keyed by service account name.
 # Each entry can override the global defaults below.
@@ -11,11 +16,14 @@ service_accounts = {
   "<service-account-1>" = {}                                                   # global defaults
   "<service-account-2>" = { rotation_days = 30 }                               # rotate more often
   "<service-account-3>" = { expires_in_seconds = 2592000, rotation_days = 25 } # 30-day keys
+  "<service-account-4>" = { write_credentials_file = true }                    # write .credentials/service-accounts/<name>.json
 }
 
 # Global defaults
-# expires_in_seconds = 7776000 # 90 days
-# rotation_days      = 80
+# expires_in_seconds     = 7776000 # 90 days
+# rotation_days          = 80
+# write_credential_files = false   # true: write a credentials file for every account
+# credential_files_dir   = ".credentials/service-accounts"
 
 # Optional: also rotate Terraform's own key (see README).
 # The own service account must NOT also be listed in service_accounts.

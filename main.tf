@@ -29,12 +29,13 @@ variable "api_secret" {
 variable "service_accounts" {
   description = <<-EOT
     Service accounts whose keys are rotated, keyed by service account name.
-    Each entry can override expires_in_seconds and rotation_days; omitted values
-    fall back to the global defaults below.
+    Each entry can override expires_in_seconds, rotation_days and
+    write_credentials_file; omitted values fall back to the global defaults.
   EOT
   type = map(object({
-    expires_in_seconds = optional(number)
-    rotation_days      = optional(number)
+    expires_in_seconds     = optional(number)
+    rotation_days          = optional(number)
+    write_credentials_file = optional(bool)
   }))
   default = {}
 }
@@ -68,6 +69,7 @@ locals {
     for name, cfg in var.service_accounts : name => {
       expires_in_seconds = coalesce(cfg.expires_in_seconds, var.expires_in_seconds)
       rotation_days      = coalesce(cfg.rotation_days, var.rotation_days)
+      write_file         = cfg.write_credentials_file != null ? cfg.write_credentials_file : var.write_credential_files
     }
   }
 }
