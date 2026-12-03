@@ -1,0 +1,15 @@
+# Terraform-State enthält das API-Key-Secret im Klartext
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+.terraform/
+crash.log
+crash.*.log
+
+# Variablen mit echten Werten
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+.env
+env.sh

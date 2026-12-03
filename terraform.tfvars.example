@@ -1,0 +1,11 @@
+# Kopieren nach terraform.tfvars und anpassen. terraform.tfvars ist per .gitignore ausgeschlossen.
+# Zugangsdaten besser als Umgebungsvariablen setzen (siehe README):
+#   export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx
+#   export TF_VAR_api_secret=<secret>
+
+console_url          = "https://<subdomain>.illumio.ai"
+service_account_name = "<service-account-name>"
+
+# optional
+# expires_in_seconds = 7776000 # 90 Tage
+# rotation_days      = 80
