@@ -14,6 +14,9 @@ Deshalb nutzt dieses Script den generischen REST-Provider
 - `time_rotating` löst nach `rotation_days` (Standard 80) eine Erneuerung aus. Das nächste `terraform apply`
   danach erzeugt **zuerst** einen neuen Key und löscht **dann** den alten
   (`DELETE .../api_keys?key_ids=...`, `create_before_destroy`).
+- Scheitert eine Rotation (z. B. 409, Netzwerkfehler), bleibt der alte Key gültig, und **das nächste `apply`
+  versucht es erneut**. Der Rotationszeitpunkt steht über `force_new` im Key selbst und wird erst nach
+  einer erfolgreichen Erneuerung übernommen.
 - Neuer Key und Secret stehen als Outputs bereit.
 - Optional rotiert Terraform auch seinen **eigenen** Key (siehe [Selbst-Rotation](#selbst-rotation-eigener-terraform-key)).
 
@@ -61,19 +64,21 @@ Optional tauscht Terraform auch den Key des Service Accounts, mit dem es sich se
 rotate_own_key           = true
 own_service_account_name = "<terraform-service-account-name>"
 # own_rotation_days      = 80
-# credentials_file       = ".credentials/terraform-sa.json"
+# credentials_dir        = ".credentials"
 ```
 
 1. **Erster Lauf (Bootstrap):** Anmeldung mit `TF_VAR_api_username` und `TF_VAR_api_secret`. Terraform legt einen
-   eigenen Key an und schreibt ihn nach `credentials_file` (JSON mit `auth_username` und `secret`, Rechte 0600).
+   eigenen Key an und schreibt ihn nach `credentials_dir/terraform-sa-<created_at>-<key_id>.json`
+   (JSON mit `auth_username` und `secret`, Datei 0600, Verzeichnis 0700).
 2. **Bootstrap-Key löschen,** z. B. in der Console oder mit
    `curl -u <neuer-key>:<secret> -X DELETE "https://<subdomain>.illumio.ai/api/public/v3/service_accounts/<id>/api_keys?key_ids=<bootstrap-key-id>"`.
    Sonst hat der Service Account 2 Keys, und die Rotation scheitert mit 409.
-3. **Ab jetzt** meldet sich Terraform automatisch mit dem Key aus `credentials_file` an. Die Datei hat Vorrang
-   vor `TF_VAR_api_*`, die Variablen werden nicht mehr gebraucht.
+3. **Ab jetzt** meldet sich Terraform automatisch mit dem **neuesten** Key aus `credentials_dir` an. Die
+   Datei hat Vorrang vor `TF_VAR_api_*`, die Variablen werden nicht mehr gebraucht.
 
-Bei einer Rotation legt Terraform zuerst den neuen eigenen Key an und schreibt ihn in die Datei. Danach
-werden die übrigen Keys getauscht, der alte eigene Key wird als Letztes gelöscht.
+Bei einer Rotation legt Terraform zuerst den neuen eigenen Key an und schreibt ihn in eine **neue** Datei.
+Danach werden die übrigen Keys getauscht. Die alte Datei und der alte eigene Key werden als Letztes
+gelöscht. Bricht der Lauf an irgendeiner Stelle ab, bleibt immer eine gültige Datei übrig.
 
 Rotation des eigenen Keys sofort erzwingen:
 
@@ -81,10 +86,10 @@ Rotation des eigenen Keys sofort erzwingen:
 terraform apply -replace='time_rotating.own_key[0]'
 ```
 
-> **Achtung:** `credentials_file` ist der einzige Zugang. Geht die Datei verloren (oder läuft der Key
+> **Achtung:** Die Datei in `credentials_dir` ist der einzige Zugang. Geht sie verloren (oder läuft der Key
 > ab, weil kein `apply` lief), musst du in der Console einen neuen Key für den Terraform-Service-Account
-> erzeugen und wieder mit `TF_VAR_api_*` starten. Die Datei liegt in `.credentials/` und ist per `.gitignore`
-> ausgeschlossen. In CI-Pipelines muss sie zwischen den Läufen erhalten bleiben, z. B. in einem Secret Store.
+> erzeugen und wieder mit `TF_VAR_api_*` starten. `.credentials/` ist per `.gitignore` ausgeschlossen.
+> In CI-Pipelines muss das Verzeichnis zwischen den Läufen erhalten bleiben, z. B. in einem Secret Store.
 
 Den neuen Key kannst du gegen die PCE testen:
 

@@ -91,9 +91,12 @@ resource "restapi_object" "api_key" {
   # nachdem dieser Key bereits erneuert ist (siehe self.tf).
   depends_on = [restapi_object.own_key]
 
+  # Rotationszeitpunkt im Key selbst: Scheitert eine Rotation, bleibt der alte Wert im
+  # State und das nächste apply versucht es erneut (replace_triggered_by täte das nicht).
+  force_new = [time_rotating.key.id]
+
   lifecycle {
     create_before_destroy = true
-    replace_triggered_by  = [time_rotating.key]
   }
 }
 

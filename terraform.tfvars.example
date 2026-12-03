@@ -10,7 +10,7 @@ service_account_name = "<service-account-name>"
 # rotate_own_key           = true
 # own_service_account_name = "<terraform-service-account-name>"
 # own_rotation_days        = 80
-# credentials_file         = ".credentials/terraform-sa.json"
+# credentials_dir          = ".credentials"
 
 # optional
 # expires_in_seconds = 7776000 # 90 Tage
