@@ -1,45 +1,45 @@
-# Selbst-Rotation: Terraform tauscht auch den Key des Service Accounts, mit dem es
-# sich selbst anmeldet.
+# Self-rotation: Terraform also rotates the key of the service account it
+# authenticates with.
 #
-# Ablauf:
-#   1. Erster Lauf: Anmeldung mit dem Bootstrap-Key aus TF_VAR_api_username und
-#      TF_VAR_api_secret. Terraform legt einen eigenen Key an und schreibt ihn in
-#      eine Datei unter credentials_dir (Rechte 0600).
-#   2. Danach den Bootstrap-Key löschen. Sonst ist das Limit von 2 Keys erreicht
-#      und die Rotation scheitert mit 409.
-#   3. Jeder weitere Lauf meldet sich mit dem neuesten Key aus credentials_dir an.
-#      Bei einer Rotation wird erst der neue Key angelegt und in eine NEUE Datei
-#      geschrieben. Die alte Datei und der alte Key werden erst danach gelöscht.
-#      Scheitert ein Schritt, bleibt immer eine gültige Datei übrig.
+# Flow:
+#   1. First run: authenticate with the bootstrap key from TF_VAR_api_username and
+#      TF_VAR_api_secret. Terraform creates its own key and writes it to a file in
+#      credentials_dir (mode 0600).
+#   2. Then delete the bootstrap key. Otherwise the limit of 2 keys is reached and
+#      rotation fails with 409.
+#   3. Every later run authenticates with the newest key in credentials_dir. On
+#      rotation the new key is created first and written to a NEW file. The old
+#      file and the old key are deleted only afterwards. If any step fails, a valid
+#      file is always left behind.
 #
-# Dateiname: terraform-sa-<created_at>-<key_id>.json. Der Zeitstempel sortiert
-# lexikografisch, darum gewinnt immer der neueste Key.
+# File name: terraform-sa-<created_at>-<key_id>.json. The timestamp sorts
+# lexicographically, so the newest key always wins.
 
 variable "rotate_own_key" {
-  description = "Auch den Key des eigenen (Terraform-)Service-Accounts rotieren"
+  description = "Also rotate the key of Terraform's own service account"
   type        = bool
   default     = false
 }
 
 variable "own_service_account_name" {
-  description = "Name des Service Accounts, mit dem Terraform sich anmeldet (nur bei rotate_own_key = true)"
+  description = "Name of the service account Terraform authenticates with (only used when rotate_own_key = true)"
   type        = string
   default     = null
 
   validation {
     condition     = !var.rotate_own_key || var.own_service_account_name != null
-    error_message = "Bei rotate_own_key = true muss own_service_account_name gesetzt sein."
+    error_message = "own_service_account_name must be set when rotate_own_key = true."
   }
 }
 
 variable "own_rotation_days" {
-  description = "Rotationsintervall für den eigenen Key in Tagen (muss kleiner als die Gültigkeit sein)"
+  description = "Rotation interval for the own key in days (must be shorter than the key lifetime)"
   type        = number
   default     = 80
 }
 
 variable "credentials_dir" {
-  description = "Verzeichnis für den aktuellen eigenen Key (terraform-sa-*.json). Liegt dort eine Datei, hat sie Vorrang vor api_username und api_secret."
+  description = "Directory holding the current own key (terraform-sa-*.json). If a file exists there, it takes precedence over api_username and api_secret."
   type        = string
   default     = ".credentials"
 }
@@ -80,8 +80,8 @@ resource "restapi_object" "own_key" {
 
   ignore_all_server_changes = true
 
-  # Rotationszeitpunkt im Key selbst: Scheitert eine Rotation, bleibt der alte Wert im
-  # State und das nächste apply versucht es erneut (replace_triggered_by täte das nicht).
+  # Keep the rotation timestamp on the key itself: if a rotation fails, the old value
+  # stays in state and the next apply retries (replace_triggered_by would not).
   force_new = [time_rotating.own_key[0].id]
 
   lifecycle {
@@ -105,7 +105,7 @@ resource "local_sensitive_file" "own_credentials" {
     created_at    = local.own_key.created_at
   })
 
-  # Neue Datei zuerst schreiben, alte erst danach löschen
+  # Write the new file first, delete the old one afterwards
   lifecycle {
     create_before_destroy = true
   }

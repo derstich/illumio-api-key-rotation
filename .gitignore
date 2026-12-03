@@ -1,4 +1,4 @@
-# Terraform-State enthält das API-Key-Secret im Klartext
+# Terraform state contains the API key secret in plain text
 *.tfstate
 *.tfstate.*
 *.tfplan
@@ -7,12 +7,12 @@ tfplan
 crash.log
 crash.*.log
 
-# Variablen mit echten Werten
+# Variables with real values
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
 .env
 env.sh
 
-# Selbst-Rotation: aktueller eigener Key
+# Self-rotation: current own key
 .credentials/

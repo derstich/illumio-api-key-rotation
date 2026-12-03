@@ -1,44 +1,44 @@
-# Rotiert einen API Key eines Service Accounts in der Illumio Console (illumio.ai)
-# über die Public REST API v3 (/api/public/v3/...).
+# Rotates the API key of a service account in the Illumio Console (illumio.ai)
+# via the Public REST API v3 (/api/public/v3/...).
 #
-# Ablauf: Ein von Terraform verwalteter Key wird angelegt. Nach `rotation_days`
-# erzeugt das nächste `terraform apply` einen neuen Key (create_before_destroy)
-# und löscht erst danach den alten. Pro Service Account sind max. 2 gültige Keys
-# erlaubt. Für die Rotation muss ein Platz frei sein: Neben dem Terraform-Key darf
-# es also keinen weiteren gültigen Key geben.
+# Flow: Terraform creates a key it manages. After `rotation_days`, the next
+# `terraform apply` creates a new key first (create_before_destroy) and only then
+# deletes the old one. A service account can have at most 2 valid keys, and a
+# rotation needs a free slot: besides the Terraform key there must be no other
+# valid key.
 
 variable "console_url" {
-  description = "URL des Illumio-Console-Tenants, z. B. https://<subdomain>.illumio.ai"
+  description = "URL of the Illumio Console tenant, e.g. https://<subdomain>.illumio.ai"
   type        = string
 }
 
 variable "api_username" {
-  description = "auth_username des Keys, mit dem Terraform arbeitet (Owner-Rolle). Wird ignoriert, sobald credentials_file existiert."
+  description = "auth_username of the key Terraform authenticates with (Owner role). Ignored once a credentials file exists in credentials_dir."
   type        = string
   sensitive   = true
   default     = null
 }
 
 variable "api_secret" {
-  description = "Secret zu api_username. Wird ignoriert, sobald credentials_file existiert."
+  description = "Secret for api_username. Ignored once a credentials file exists in credentials_dir."
   type        = string
   sensitive   = true
   default     = null
 }
 
 variable "service_account_name" {
-  description = "Name des Service Accounts, dessen Key rotiert wird"
+  description = "Name of the service account whose key is rotated"
   type        = string
 }
 
 variable "expires_in_seconds" {
-  description = "Gültigkeit des neuen Keys in Sekunden (Standard 90 Tage); max. settings/api_keys.max_expiration_in_seconds"
+  description = "Lifetime of the new key in seconds (default 90 days); must not exceed settings/api_keys.max_expiration_in_seconds"
   type        = number
   default     = 7776000
 }
 
 variable "rotation_days" {
-  description = "Nach so vielen Tagen erzeugt das nächste apply einen neuen Key (muss < Gültigkeit sein)"
+  description = "After this many days the next apply creates a new key (must be shorter than the key lifetime)"
   type        = number
   default     = 80
 }
@@ -55,7 +55,7 @@ locals {
   api = "/api/public/v3"
 }
 
-# Service Account per Name nachschlagen
+# Look up the service account by name
 data "restapi_object" "service_account" {
   path         = "${local.api}/service_accounts"
   results_key  = "service_accounts"
@@ -77,22 +77,22 @@ resource "restapi_object" "api_key" {
     expires_in_seconds = var.expires_in_seconds
   })
 
-  # Einzelne Keys haben keinen GET-Endpunkt. read_search mit "{id}" wird vom
-  # Provider nicht ersetzt, daher wird nur der Service Account gelesen (ein manuell
-  # gelöschter Key wird dadurch nicht erkannt – die Rotation funktioniert trotzdem).
+  # There is no GET endpoint for a single key, and the provider does not substitute
+  # "{id}" in read_search, so only the service account is read. A key deleted by hand
+  # is therefore not detected; rotation still works.
   read_path = "${local.api}/service_accounts/${data.restapi_object.service_account.id}"
 
   destroy_path = "${local.api}/service_accounts/${data.restapi_object.service_account.id}/api_keys?key_ids={id}"
 
-  # Keys sind unveränderlich; Serverfelder (state, last_login_on …) nicht als Drift werten
+  # Keys are immutable; don't treat server fields (state, last_login_on, ...) as drift
   ignore_all_server_changes = true
 
-  # Bei Selbst-Rotation wird der alte eigene Key so erst ganz zum Schluss gelöscht,
-  # nachdem dieser Key bereits erneuert ist (siehe self.tf).
+  # With self-rotation this makes the old own key get deleted last, after this key
+  # has already been renewed (see self.tf).
   depends_on = [restapi_object.own_key]
 
-  # Rotationszeitpunkt im Key selbst: Scheitert eine Rotation, bleibt der alte Wert im
-  # State und das nächste apply versucht es erneut (replace_triggered_by täte das nicht).
+  # Keep the rotation timestamp on the key itself: if a rotation fails, the old value
+  # stays in state and the next apply retries (replace_triggered_by would not).
   force_new = [time_rotating.key.id]
 
   lifecycle {
