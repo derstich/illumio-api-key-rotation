@@ -86,6 +86,11 @@ resource "restapi_object" "own_key" {
 
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = !contains(keys(var.service_accounts), var.own_service_account_name)
+      error_message = "own_service_account_name must not also be listed in service_accounts: it would get two managed keys and every rotation would fail with 409."
+    }
   }
 }
 

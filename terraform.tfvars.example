@@ -3,15 +3,23 @@
 #   export TF_VAR_api_username=api_xxxxxxxxxxxxxxxxx
 #   export TF_VAR_api_secret=<secret>
 
-console_url          = "https://<subdomain>.illumio.ai"
-service_account_name = "<service-account-name>"
+console_url = "https://<subdomain>.illumio.ai"
 
-# optional: also rotate Terraform's own key (see README)
+# Service accounts whose keys are rotated, keyed by service account name.
+# Each entry can override the global defaults below.
+service_accounts = {
+  "<service-account-1>" = {}                                                   # global defaults
+  "<service-account-2>" = { rotation_days = 30 }                               # rotate more often
+  "<service-account-3>" = { expires_in_seconds = 2592000, rotation_days = 25 } # 30-day keys
+}
+
+# Global defaults
+# expires_in_seconds = 7776000 # 90 days
+# rotation_days      = 80
+
+# Optional: also rotate Terraform's own key (see README).
+# The own service account must NOT also be listed in service_accounts.
 # rotate_own_key           = true
 # own_service_account_name = "<terraform-service-account-name>"
 # own_rotation_days        = 80
 # credentials_dir          = ".credentials"
-
-# optional
-# expires_in_seconds = 7776000 # 90 days
-# rotation_days      = 80
